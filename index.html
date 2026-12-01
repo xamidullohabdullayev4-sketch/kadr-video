@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kadr — bepul AI video studiya</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎬</text></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo">●</span> Kadr <small>bepul AI video studiya</small></div>
+  <button id="settingsBtn" class="ghost" type="button">⚙ Sozlamalar</button>
+</header>
+
+<main class="layout">
+  <section class="panel">
+    <div class="tabs" role="tablist">
+      <button class="tab active" data-mode="text" role="tab" type="button">✍ Matndan video</button>
+      <button class="tab" data-mode="image" role="tab" type="button">🖼 Rasmdan video</button>
+    </div>
+
+    <form id="genForm">
+      <div id="imageBox" class="drop hidden">
+        <input id="imageInput" type="file" accept="image/*" hidden>
+        <div id="dropText">Rasmni shu yerga tashlang yoki <u>tanlang</u></div>
+        <img id="preview" alt="" class="hidden">
+      </div>
+
+      <label class="lbl" for="prompt">Nima bo'lsin? <span class="hint">(inglizcha yozsangiz natija yaxshiroq)</span></label>
+      <textarea id="prompt" rows="4" placeholder="A golden retriever running on a beach at sunset, waves splashing"></textarea>
+
+      <div class="lbl">Kamera harakati</div>
+      <div id="moves" class="chips"></div>
+
+      <div class="row">
+        <label class="field">Davomiyligi
+          <select id="duration">
+            <option value="2">2 soniya</option>
+            <option value="3" selected>3 soniya</option>
+            <option value="4">4 soniya</option>
+            <option value="5">5 soniya</option>
+          </select>
+        </label>
+        <label class="field">Format
+          <select id="aspect">
+            <option value="landscape" selected>Keng 16:9</option>
+            <option value="portrait">Tik 9:16 (Reels)</option>
+            <option value="square">Kvadrat 1:1</option>
+          </select>
+        </label>
+      </div>
+
+      <button id="goBtn" class="primary" type="submit">🎬 Video yaratish</button>
+      <p class="note" id="modelNote"></p>
+    </form>
+  </section>
+
+  <section class="panel stage">
+    <div id="empty" class="empty">
+      <div class="big">🎞</div>
+      <p>Videongiz shu yerda chiqadi.</p>
+      <p class="hint">Bepul serverlarda navbat bo'lishi mumkin — odatda 1–5 daqiqa.</p>
+    </div>
+    <div id="progress" class="hidden">
+      <div class="spinner"></div>
+      <p id="statusText">Ulanmoqda…</p>
+      <div class="bar"><div id="barFill"></div></div>
+      <button id="cancelBtn" class="ghost" type="button">Bekor qilish</button>
+    </div>
+    <div id="result" class="hidden">
+      <video id="video" controls loop playsinline></video>
+      <div class="actions">
+        <a id="downloadBtn" class="primary small" download="kadr-video.mp4">⬇ Yuklab olish</a>
+        <button id="againBtn" class="ghost" type="button">↻ Qayta yaratish</button>
+      </div>
+    </div>
+    <div id="error" class="error hidden"></div>
+  </section>
+</main>
+
+<section class="history">
+  <div class="hhead"><h2>Mening videolarim</h2><button id="clearBtn" class="ghost small" type="button">Tozalash</button></div>
+  <div id="gallery" class="gallery"></div>
+  <p id="galleryEmpty" class="hint">Hali video yo'q.</p>
+</section>
+
+<dialog id="settings">
+  <form method="dialog">
+    <h3>Sozlamalar</h3>
+    <p>Hugging Face bepul limiti kichik. Bepul akkaunt ochib, <b>token</b> qo'ysangiz, kunlik limit oshadi.</p>
+    <ol class="hint">
+      <li><a href="https://huggingface.co/join" target="_blank" rel="noopener">huggingface.co</a> da bepul ro'yxatdan o'ting</li>
+      <li><a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">Settings → Access Tokens</a> → <b>Create new token</b> → turi <b>Read</b></li>
+      <li>Tokenni shu yerga qo'ying</li>
+    </ol>
+    <input id="tokenInput" type="password" placeholder="hf_..." autocomplete="off">
+    <p class="hint">Token faqat sizning brauzeringizda saqlanadi. Uni hech kimga bermang.</p>
+    <div class="actions">
+      <button value="save" class="primary small">Saqlash</button>
+      <button value="cancel" class="ghost small">Yopish</button>
+    </div>
+  </form>
+</dialog>
+
+<footer>Videolarni <a href="https://github.com/Lightricks/LTX-Video" target="_blank" rel="noopener">LTX-Video</a> va <a href="https://github.com/Wan-Video/Wan2.2" target="_blank" rel="noopener">Wan 2.2</a> ochiq modellari Hugging Face'ning bepul serverlarida yaratadi.</footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
