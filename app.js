@@ -302,8 +302,61 @@ async function lastFrame(blob) {
   return new Promise((r) => c.toBlob((b) => r(new File([b], "frame.png", { type: "image/png" })), "image/png"));
 }
 
-// Kliplarni bitta videoga birlashtirish (brauzerda, real vaqtda yoziladi)
+// Kliplarni bitta MP4 ga birlashtirish: har bir kadr alohida o'qiladi va kodlanadi (WebCodecs).
+// Real vaqtda ijro etishga bog'liq emas, shuning uchun tab fonda bo'lsa ham buzilmaydi.
+const FPS = 24;
 async function stitch(clips, onProgress) {
+  if (!("VideoEncoder" in window)) return stitchRealtime(clips, onProgress);
+  const { Muxer, ArrayBufferTarget } = await import("https://cdn.jsdelivr.net/npm/mp4-muxer@5/+esm");
+
+  const vids = [];
+  for (const c of clips) {
+    const v = document.createElement("video");
+    v.muted = true; v.preload = "auto"; v.src = c.src;
+    await new Promise((r, j) => { v.onloadeddata = r; v.onerror = () => j(new Error("Klipni o'qib bo'lmadi")); });
+    vids.push(v);
+  }
+  const even = (n) => n - (n % 2);
+  const W = even(vids[0].videoWidth), H = even(vids[0].videoHeight);
+  const canvas = document.createElement("canvas");
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext("2d");
+
+  const config = { codec: "avc1.4d0028", width: W, height: H, bitrate: 6000000, framerate: FPS };
+  if (!(await VideoEncoder.isConfigSupported(config)).supported) return stitchRealtime(clips, onProgress);
+  const target = new ArrayBufferTarget();
+  const muxer = new Muxer({ target, video: { codec: "avc", width: W, height: H, frameRate: FPS }, fastStart: "in-memory" });
+  let encErr = null;
+  const enc = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: (e) => (encErr = e) });
+  enc.configure(config);
+
+  const total = vids.reduce((a, v) => a + Math.floor(v.duration * FPS), 0);
+  let n = 0;
+  for (const v of vids) {
+    const frames = Math.floor(v.duration * FPS);
+    const s = Math.max(W / v.videoWidth, H / v.videoHeight); // kadrni to'liq to'ldirish
+    const w = v.videoWidth * s, h = v.videoHeight * s;
+    for (let k = 0; k < frames; k++) {
+      v.currentTime = Math.min(k / FPS, v.duration - 0.001);
+      await new Promise((r) => (v.onseeked = r));
+      ctx.drawImage(v, (W - w) / 2, (H - h) / 2, w, h);
+      const frame = new VideoFrame(canvas, { timestamp: Math.round((n * 1e6) / FPS), duration: Math.round(1e6 / FPS) });
+      enc.encode(frame, { keyFrame: n % (FPS * 2) === 0 });
+      frame.close();
+      n++;
+      if (encErr) throw encErr;
+      if (enc.encodeQueueSize > 8) await new Promise((r) => setTimeout(r, 0));
+      onProgress?.(n / total);
+    }
+  }
+  await enc.flush();
+  if (encErr) throw encErr;
+  muxer.finalize();
+  return new Blob([target.buffer], { type: "video/mp4" });
+}
+
+// Zaxira usul (WebCodecs bo'lmagan brauzerlar uchun): ijro etib yozib olish
+async function stitchRealtime(clips, onProgress) {
   const first = document.createElement("video");
   first.src = clips[0].src; first.muted = true;
   await new Promise((r) => (first.onloadedmetadata = r));
