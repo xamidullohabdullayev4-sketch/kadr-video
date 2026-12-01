@@ -84,3 +84,14 @@ dialog::backdrop { background: rgba(0,0,0,.6); }
 dialog h3 { margin-top: 0; }
 
 footer { text-align: center; color: var(--muted); font-size: 12px; padding: 20px; border-top: 1px solid var(--line); }
+
+.scene { max-width: 1232px; margin: 0 auto 24px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 4px 18px 18px; }
+@media (max-width: 860px) { .scene { margin: 0 14px 20px; } }
+.scene h2 { font-size: 17px; }
+.strip { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; }
+.shot { position: relative; flex: 0 0 180px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.shot video { width: 100%; aspect-ratio: 16/9; object-fit: cover; display: block; background: #000; cursor: pointer; }
+.shot span { display: block; padding: 6px 8px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shot button { position: absolute; top: 6px; right: 6px; padding: 2px 8px; background: rgba(0,0,0,.6); }
+.actions.left { justify-content: flex-start; }
+button:disabled { opacity: .5; cursor: progress; }

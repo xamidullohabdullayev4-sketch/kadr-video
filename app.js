@@ -95,30 +95,46 @@ function status(text, pct) {
 
 // ---- Video yaratish ----
 $("genForm").onsubmit = (e) => { e.preventDefault(); generate(); };
-$("againBtn").onclick = () => generate();
+$("againBtn").onclick = () => generate({ redo: true });
+$("continueBtn").onclick = () => generate({ cont: true });
 $("cancelBtn").onclick = () => { cancelled = true; try { job?.cancel(); } catch {} job = null; show("empty"); $("goBtn").disabled = false; };
 
-async function generate() {
+let genOpts = {};
+async function generate(opts = {}) {
+  // "Qayta yaratish" oxirgi urinish qanday bo'lgan bo'lsa, shunday takrorlaydi
+  if (opts.redo) opts = { ...genOpts, redo: true };
+  const cont = !!opts.cont;
+  if (cont && !scene.length) return fail("Avval birinchi videoni yarating.");
   const base = $("prompt").value.trim();
-  if (mode === "image" && !imageFile) return fail("Avval rasm tanlang.");
-  if (mode === "text" && !base) return fail("Video uchun tavsif yozing.");
-  const prompt = [base || "make this image come alive, natural motion", ...chosen].join(", ");
+  if (!cont && mode === "image" && !imageFile) return fail("Avval rasm tanlang.");
+  if (!cont && mode === "text" && !base) return fail("Video uchun tavsif yozing.");
+  const prompt = [base || (cont ? "the scene continues naturally, smooth motion" : "make this image come alive, natural motion"), ...chosen].join(", ");
   const dur = Number($("duration").value);
+  genOpts = { cont };
 
   cancelled = false;
-  $("goBtn").disabled = true;
+  setBusy(true);
   show("progress"); status("Serverga ulanmoqda…", 3);
 
-  const attempts = mode === "text"
-    ? [() => runLTX("text", prompt, dur)]
-    : [() => runWan(prompt, dur), () => runLTX("image", prompt, dur)];
+  // Davomi: oldingi klipning oxirgi kadridan boshlanadi
+  let img = imageFile;
+  if (cont) {
+    // "Qayta yaratish" davomni almashtiradi, shuning uchun undan oldingi klipdan boshlaymiz
+    const from = opts.redo && scene.length > 1 ? scene.at(-2) : scene.at(-1);
+    try { img = await lastFrame(from.blob); }
+    catch { return fail("Oldingi klipning oxirgi kadrini olib bo'lmadi."); }
+  }
+  const useImage = cont || mode === "image";
+  const attempts = useImage
+    ? [() => runWan(img, prompt, dur), () => runLTX("image", prompt, dur, img)]
+    : [() => runLTX("text", prompt, dur)];
 
   let lastErr;
   for (const attempt of attempts) {
     try {
       const url = await attempt();
       if (cancelled) return;
-      await done(url, base || "Rasmdan video");
+      await done(url, base || (cont ? "Davomi" : "Rasmdan video"), cont, !!opts.redo);
       return;
     } catch (err) {
       lastErr = err;
@@ -130,10 +146,10 @@ async function generate() {
   fail(friendly(lastErr));
 }
 
-async function runWan(prompt, dur) {
+async function runWan(img, prompt, dur) {
   const client = await Client.connect(WAN, { hf_token: getToken(), events: ["data", "status"] });
   return stream(client.submit("/generate_video", {
-    input_image: handle_file(imageFile),
+    input_image: handle_file(img),
     prompt,
     steps: 6,
     negative_prompt: NEG,
@@ -145,7 +161,7 @@ async function runWan(prompt, dur) {
   }), "Wan 2.2");
 }
 
-async function runLTX(kind, prompt, dur) {
+async function runLTX(kind, prompt, dur, img) {
   const client = await Client.connect(LTX, { hf_token: getToken(), events: ["data", "status"] });
   const [h, w] = SIZES[$("aspect").value];
   const common = {
@@ -155,7 +171,7 @@ async function runLTX(kind, prompt, dur) {
   };
   const sub = kind === "text"
     ? client.submit("/text_to_video", { ...common, mode: "text-to-video", input_image_filepath: null, input_video_filepath: null })
-    : client.submit("/image_to_video", { ...common, mode: "image-to-video", input_image_filepath: handle_file(imageFile), input_video_filepath: null });
+    : client.submit("/image_to_video", { ...common, mode: "image-to-video", input_image_filepath: handle_file(img), input_video_filepath: null });
   return stream(sub, "LTX-Video");
 }
 
@@ -190,7 +206,7 @@ async function stream(submission, name) {
   throw new Error("Aloqa uzildi");
 }
 
-async function done(url, title) {
+async function done(url, title, cont, redo) {
   status("Tayyor! Yuklanmoqda…", 100);
   let src = url, blob = null;
   try {
@@ -199,10 +215,17 @@ async function done(url, title) {
   } catch { /* URL orqali ko'rsatamiz */ }
   $("video").src = src;
   $("downloadBtn").href = src;
+  $("downloadBtn").download = "kadr-video.mp4";
   show("result");
   $("video").play().catch(() => {});
-  $("goBtn").disabled = false;
+  setBusy(false);
   job = null;
+  if (blob) {
+    if (!cont && !redo) scene.length = 0;         // yangi sahna
+    if (redo && scene.length) scene.pop();        // qayta yaratilgan klip eskisining o'rnini oladi
+    scene.push({ blob, src, title });
+    renderScene();
+  }
   await saveVideo({ title, created: Date.now(), blob, url });
   renderGallery();
 }
@@ -210,7 +233,7 @@ async function done(url, title) {
 function fail(text) {
   $("error").textContent = text;
   show("error");
-  $("goBtn").disabled = false;
+  setBusy(false);
   job = null;
 }
 
@@ -222,6 +245,128 @@ function friendly(err) {
     return "Model serveri hozir ishlamayapti. Birozdan keyin qayta urinib ko'ring.";
   return "Xatolik: " + (m || "noma'lum") + ". Qayta urinib ko'ring.";
 }
+
+function setBusy(b) {
+  for (const id of ["goBtn", "continueBtn", "stitchBtn", "againBtn"]) $(id).disabled = b;
+}
+
+// ---- Sahna: bir nechta klipni ketma-ket ulash ----
+const scene = [];
+
+function renderScene() {
+  $("scene").classList.toggle("hidden", scene.length === 0);
+  const strip = $("sceneStrip");
+  strip.replaceChildren();
+  scene.forEach((c, i) => {
+    const d = document.createElement("div");
+    d.className = "shot";
+    const v = document.createElement("video");
+    v.src = c.src; v.muted = true; v.loop = true; v.playsInline = true;
+    v.onmouseenter = () => v.play().catch(() => {});
+    v.onmouseleave = () => v.pause();
+    v.onclick = () => { $("video").src = c.src; $("downloadBtn").href = c.src; show("result"); };
+    const n = document.createElement("span");
+    n.textContent = (i + 1) + ". " + c.title;
+    n.title = c.title;
+    const x = document.createElement("button");
+    x.type = "button"; x.className = "ghost small"; x.textContent = "✕"; x.title = "Olib tashlash";
+    x.onclick = () => { scene.splice(i, 1); renderScene(); };
+    d.append(v, n, x);
+    strip.append(d);
+  });
+  Promise.all(scene.map((c) => duration(c.src))).then((ds) => {
+    const total = ds.reduce((a, b) => a + b, 0);
+    $("sceneInfo").textContent = scene.length + " ta klip · " + total.toFixed(1) + " soniya";
+  });
+}
+
+function duration(src) {
+  return new Promise((res) => {
+    const v = document.createElement("video");
+    v.preload = "metadata"; v.src = src;
+    v.onloadedmetadata = () => res(isFinite(v.duration) ? v.duration : 0);
+    v.onerror = () => res(0);
+  });
+}
+
+// Klipning oxirgi kadrini rasm qilib olish
+async function lastFrame(blob) {
+  const v = document.createElement("video");
+  v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = URL.createObjectURL(blob);
+  await new Promise((r, j) => { v.onloadeddata = r; v.onerror = j; });
+  v.currentTime = Math.max(0, v.duration - 0.05);
+  await new Promise((r) => (v.onseeked = r));
+  const c = document.createElement("canvas");
+  c.width = v.videoWidth; c.height = v.videoHeight;
+  c.getContext("2d").drawImage(v, 0, 0);
+  return new Promise((r) => c.toBlob((b) => r(new File([b], "frame.png", { type: "image/png" })), "image/png"));
+}
+
+// Kliplarni bitta videoga birlashtirish (brauzerda, real vaqtda yoziladi)
+async function stitch(clips, onProgress) {
+  const first = document.createElement("video");
+  first.src = clips[0].src; first.muted = true;
+  await new Promise((r) => (first.onloadedmetadata = r));
+  const W = first.videoWidth, H = first.videoHeight;
+  const canvas = document.createElement("canvas");
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  const types = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm"];
+  const mime = types.find((t) => MediaRecorder.isTypeSupported(t));
+  const rec = new MediaRecorder(canvas.captureStream(30), { mimeType: mime, videoBitsPerSecond: 8000000 });
+  const parts = [];
+  rec.ondataavailable = (e) => e.data.size && parts.push(e.data);
+  const stopped = new Promise((r) => (rec.onstop = r));
+  rec.start();
+  for (let i = 0; i < clips.length; i++) {
+    const v = document.createElement("video");
+    v.src = clips[i].src; v.muted = true; v.playsInline = true;
+    await new Promise((r) => (v.oncanplay = r));
+    const draw = () => {
+      const s = Math.min(W / v.videoWidth, H / v.videoHeight);
+      const w = v.videoWidth * s, h = v.videoHeight * s;
+      ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+      ctx.drawImage(v, (W - w) / 2, (H - h) / 2, w, h);
+    };
+    await v.play();
+    await new Promise((r) => {
+      let finished = false;
+      const tick = () => {
+        if (finished) return;
+        draw();
+        onProgress?.((i + v.currentTime / v.duration) / clips.length);
+        v.requestVideoFrameCallback ? v.requestVideoFrameCallback(tick) : requestAnimationFrame(tick);
+      };
+      v.onended = () => { finished = true; draw(); r(); };
+      tick();
+    });
+  }
+  rec.stop();
+  await stopped;
+  return new Blob(parts, { type: mime.split(";")[0] });
+}
+
+$("stitchBtn").onclick = async () => {
+  if (scene.length < 2) return alert("Birlashtirish uchun kamida 2 ta klip kerak. Avval \"Davomini yaratish\" tugmasini bosing.");
+  setBusy(true);
+  show("progress");
+  try {
+    const out = await stitch(scene, (p) => status("Kliplar birlashtirilmoqda…", p * 100));
+    const ext = out.type.includes("mp4") ? "mp4" : "webm";
+    const src = URL.createObjectURL(out);
+    $("video").src = src;
+    $("downloadBtn").href = src;
+    $("downloadBtn").download = "kadr-sahna." + ext;
+    show("result");
+    $("video").play().catch(() => {});
+    await saveVideo({ title: "Sahna: " + scene.map((c) => c.title).join(" → "), created: Date.now(), blob: out });
+    renderGallery();
+  } catch (e) {
+    fail("Birlashtirishda xatolik: " + (e?.message || e));
+  }
+  setBusy(false);
+};
+$("newSceneBtn").onclick = () => { scene.length = 0; renderScene(); };
 
 // ---- Galereya (brauzerda saqlanadi) ----
 const DB = new Promise((res, rej) => {
@@ -277,3 +422,6 @@ $("clearBtn").onclick = async () => {
   renderGallery();
 };
 renderGallery();
+
+// Faqat lokal sinov uchun
+if (location.hostname === "localhost") window.__kadr = { scene, renderScene, lastFrame, stitch };

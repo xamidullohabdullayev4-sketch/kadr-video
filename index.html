@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kadr — bepul AI video studiya</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎬</text></svg>">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <header class="top">
@@ -79,6 +79,19 @@
   </section>
 </main>
 
+<section id="scene" class="scene hidden">
+  <div class="hhead">
+    <h2>🎬 Sahna <span id="sceneInfo" class="hint"></span></h2>
+    <button id="newSceneBtn" class="ghost small" type="button">Yangi sahna</button>
+  </div>
+  <div id="sceneStrip" class="strip"></div>
+  <p class="hint">Uzunroq video uchun: chapdagi maydonga <b>keyin nima bo'lishini</b> yozing va <b>"Davomini yaratish"</b> ni bosing. Yangi klip oldingisining oxirgi kadridan boshlanadi. Oxirida hammasini bitta videoga birlashtiring.</p>
+  <div class="actions left">
+    <button id="continueBtn" class="primary small" type="button">➕ Davomini yaratish</button>
+    <button id="stitchBtn" class="ghost" type="button">🎞 Birlashtirib yuklab olish</button>
+  </div>
+</section>
+
 <section class="history">
   <div class="hhead"><h2>Mening videolarim</h2><button id="clearBtn" class="ghost small" type="button">Tozalash</button></div>
   <div id="gallery" class="gallery"></div>
@@ -105,6 +118,6 @@
 
 <footer>Videolarni <a href="https://github.com/Lightricks/LTX-Video" target="_blank" rel="noopener">LTX-Video</a> va <a href="https://github.com/Wan-Video/Wan2.2" target="_blank" rel="noopener">Wan 2.2</a> ochiq modellari Hugging Face'ning bepul serverlarida yaratadi.</footer>
 
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=2"></script>
 </body>
 </html>
